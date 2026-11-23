@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Máy tính bơm tiêm điện</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one column. Inputs stack in a single panel, standard doses sit under it, and the pump display floats at the bottom edge so the rate stays visible while sliders move. */
+:root {
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --bg: #F1F5F5;
+  --surface: #FFFFFF;
+  --line: #D5DFE0;
+  --track: #D5DFE0;
+  --fg: #13242A;
+  --muted: #566A71;
+  --accent: #0E6B73;
+  --ok: #1B7A4B;
+  --warn: #A85A07;
+  --pump-bg: #11201F;
+  --pump-fg: #E6F2EE;
+  --pump-dim: #8FAAA3;
+  --pump-num: #79F0A6;
+  --pump-line: #2A403D;
+  --pump-ok: #79F0A6;
+  --pump-warn: #FFC36B;
+  --pump-low: #A9C4F5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0D1517;
+    --surface: #162023;
+    --line: #2A383C;
+    --track: #2F3F44;
+    --fg: #E5EEF0;
+    --muted: #93A5AB;
+    --accent: #4FC1C9;
+    --ok: #5ED08F;
+    --warn: #F0A24B;
+    --pump-bg: #060C0C;
+    --pump-line: #2A403D;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0D1517;
+  --surface: #162023;
+  --line: #2A383C;
+  --track: #2F3F44;
+  --fg: #E5EEF0;
+  --muted: #93A5AB;
+  --accent: #4FC1C9;
+  --ok: #5ED08F;
+  --warn: #F0A24B;
+  --pump-bg: #060C0C;
+  --pump-line: #2A403D;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 24px;
+}
+.wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.wrap > * { min-width: 0; }
+
+header { display: flex; flex-direction: column; gap: 2px; }
+.eyebrow { margin: 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+h1 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; text-wrap: balance; }
+h2 { margin: 0 0 6px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+h2 span { color: var(--fg); letter-spacing: .04em; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.sec { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sec + .sec { border-top: 1px solid var(--line); padding-top: 16px; }
+.sec.unused .stepper, .sec.unused input[type=range], .sec.unused .scale { opacity: .45; }
+
+.lbl { font-size: 13px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lbl .aside { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.hint { margin: 0; font-size: 14px; color: var(--muted); }
+.hint[hidden] { display: none !important; }
+
+select, input[type=text] {
+  font: inherit; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; height: 48px; padding: 0 12px; width: 100%; min-width: 0;
+}
+select { font-size: 17px; font-weight: 500; }
+input[type=text] { font-family: var(--font-num); font-size: 18px; font-weight: 500; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.field { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 0; }
+.unit { color: var(--muted); white-space: nowrap; font-size: 15px; }
+.conc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.conc .in { color: var(--muted); font-size: 14px; }
+.conc .field { flex: 1 1 120px; }
+.row-between { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.link { font: inherit; font-size: 14px; color: var(--accent); background: none; border: 0; padding: 6px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper button {
+  flex: none; width: 48px; height: 48px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--fg); font-size: 22px; line-height: 1; cursor: pointer;
+}
+.stepper button:active { background: var(--track); }
+
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; margin: 0; }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--p, 0%), var(--track) var(--p, 0%)); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); border: 2px solid var(--accent); margin-top: -9px; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
+input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--accent); }
+input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--surface); border: 2px solid var(--accent); }
+.scale { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+
+.refbar { position: relative; height: 6px; margin: 0 12px; border-radius: 3px; background: var(--track); }
+.refbar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: color-mix(in srgb, var(--ok) 75%, transparent); }
+
+.quick { display: flex; flex-wrap: wrap; gap: 8px; }
+.quick button {
+  font: inherit; font-size: 14px; color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 999px; padding: 8px 14px; min-height: 40px; cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.quick button:active { background: var(--track); }
+.quick button b { font-family: var(--font-num); font-weight: 600; }
+
+.std { margin: 0; display: flex; flex-direction: column; }
+.std > div { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.std dt { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.std dd { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.std a { color: var(--accent); text-underline-offset: 3px; }
+.std .srcs { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
+.warnline { margin: 10px 0 0; font-size: 14px; color: var(--warn); }
+.warnline[hidden] { display: none !important; }
+
+.rows { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0 16px; }
+.rows dt, .rows dd { padding: 9px 0; border-bottom: 1px solid var(--line); margin: 0; }
+.rows dt { color: var(--muted); font-size: 15px; }
+.rows dd { text-align: right; font-family: var(--font-num); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rows dt:last-of-type, .rows dd:last-of-type { border-bottom: 0; }
+
+.disclaimer { margin: 0; font-size: 13px; color: var(--muted); }
+
+.dock {
+  position: sticky; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); z-index: 5;
+  background: var(--pump-bg); color: var(--pump-fg); border: 1px solid var(--pump-line); border-radius: 14px;
+  padding: 12px 16px 14px; box-shadow: 0 10px 28px rgba(0,0,0,.28);
+  display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: end;
+}
+.dock .cap { grid-column: 1 / -1; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--pump-dim); }
+.rate { font-family: var(--font-num); font-weight: 600; font-size: 44px; line-height: 1; color: var(--pump-num); font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+.rate small { font-size: 18px; font-weight: 500; color: var(--pump-dim); margin-left: 6px; }
+.pill { font-size: 13px; font-weight: 500; padding: 4px 10px; border-radius: 999px; border: 1px solid currentColor; text-align: right; }
+.pill[data-state="ok"] { color: var(--pump-ok); }
+.pill[data-state="warn"] { color: var(--pump-warn); }
+.pill[data-state="low"] { color: var(--pump-low); }
+.pill[hidden] { display: none !important; }
+.dock .sum { grid-column: 1 / -1; font-size: 13px; color: var(--pump-dim); overflow-wrap: anywhere; }
+.dock .alert { grid-column: 1 / -1; font-size: 13px; color: var(--pump-warn); margin: 0; }
+.dock .alert[hidden] { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Thuốc truyền tĩnh mạch</p>
+    <h1>Máy tính bơm tiêm điện</h1>
+  </header>
+
+  <section class="panel" aria-label="Thông số truyền">
+    <div class="sec">
+      <label class="lbl" for="drug">Thuốc</label>
+      <select id="drug"></select>
+      <p class="hint" id="note" hidden></p>
+    </div>
+
+    <div class="sec">
+      <div class="lbl">Nồng độ pha <span class="aside">giả định, chỉnh theo khoa</span></div>
+      <div class="conc">
+        <div class="field"><input type="text" id="amt" inputmode="decimal" autocomplete="off" aria-label="Lượng thuốc"><span class="unit" id="amtUnit">mg</span></div>
+        <span class="in">trong</span>
+        <div class="field"><input type="text" id="vol" inputmode="decimal" autocomplete="off" aria-label="Thể tích bơm tiêm"><span class="unit">mL</span></div>
+      </div>
+      <div class="row-between">
+        <p class="hint" id="concText"></p>
+        <button type="button" class="link" id="reset">Đặt lại</button>
+      </div>
+    </div>
+
+    <div class="sec" id="wtSec">
+      <label class="lbl" for="weight">Cân nặng</label>
+      <div class="stepper">
+        <button type="button" id="wMinus" aria-label="Giảm 0.5 kg">−</button>
+        <div class="field"><input type="text" id="weight" inputmode="decimal" autocomplete="off"><span class="unit">kg</span></div>
+        <button type="button" id="wPlus" aria-label="Tăng 0.5 kg">+</button>
+      </div>
+      <input type="range" id="weightRange" min="20" max="160" step="0.5" aria-label="Cân nặng, kéo để chỉnh">
+      <div class="scale"><span>20 kg</span><span>160 kg</span></div>
+      <p class="hint" id="wNote" hidden>Thuốc này tính liều cố định, cân nặng không ảnh hưởng tốc độ.</p>
+    </div>
+
+    <div class="sec">
+      <label class="lbl" for="dose">Liều</label>
+      <div class="field"><input type="text" id="dose" inputmode="decimal" autocomplete="off"><span class="unit" id="doseUnit"></span></div>
+      <input type="range" id="doseRange" aria-label="Liều, kéo để chỉnh">
+      <div class="refbar" aria-hidden="true"><i id="refSpan"></i></div>
+      <p class="hint" id="refText"></p>
+      <div class="quick" id="quick"></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="std-h">
+    <h2 id="std-h">Liều chuẩn <span id="stdName"></span></h2>
+    <dl class="std" id="std"></dl>
+    <p class="warnline" id="warnLine" hidden></p>
+  </section>
+
+  <section aria-labelledby="det-h">
+    <h2 id="det-h">Chi tiết</h2>
+    <dl class="rows">
+      <dt>Nồng độ</dt><dd id="dConc">—</dd>
+      <dt>Mỗi phút</dt><dd id="dMin">—</dd>
+      <dt>Mỗi giờ</dt><dd id="dHour">—</dd>
+      <dt>Trong 24 giờ</dt><dd id="dDay">—</dd>
+      <dt>Bơm tiêm hết sau</dt><dd id="dEmpty">—</dd>
+    </dl>
+  </section>
+
+  <p class="disclaimer">Mô phỏng học tập, không dùng trực tiếp để ra y lệnh. Liều chuẩn lấy từ các nguồn ghi ở từng thuốc, phần chưa có nguồn được đánh dấu riêng. Nồng độ pha là giá trị giả định. Đối chiếu với phác đồ của khoa và dược sĩ lâm sàng trước khi áp dụng cho bệnh nhân.</p>
+
+  <div class="dock" id="dock">
+    <span class="cap">Tốc độ bơm tiêm điện</span>
+    <div class="rate"><span id="rate">—</span><small>mL/h</small></div>
+    <span class="pill" id="pill" data-state="ok" hidden></span>
+    <span class="sum" id="sum"></span>
+    <p class="alert" id="alert" hidden></p>
+  </div>
+</div>
+
+<script id="core">
+// Dữ liệu thuốc và công thức.
+// amt/vol/aUnit: nồng độ pha mặc định. dUnit/perKg/per: đơn vị liều.
+// ref: khoảng liều duy trì (dùng cho nhãn và thanh tham khảo). def: liều khởi đầu mặc định. smax: giá trị lớn nhất của thanh trượt.
+// load/start/maint/max: chữ hiển thị, {u} được thay bằng đơn vị liều. src: nguồn. warn: phần chưa có nguồn.
+const S = {
+  gr:   ['GlobalRPH', 'https://globalrph.com/drugs/vasopressors-and-inotropes/'],
+  emp1: ['Empendium (suy tim cấp)', 'https://empendium.com/mcmtextbook/table/B31.2.19-4.'],
+  emp2: ['Empendium (cấp cứu tăng huyết áp)', 'https://empendium.com/mcmtextbook/table/B31.2.20-4.'],
+  wkAm: ['WikEM (amiodarone)', 'https://wikem.org/wiki/Amiodarone'],
+  wkHt: ['WikEM (cấp cứu tăng huyết áp)', 'https://wikem.org/wiki/Hypertensive_emergency'],
+  bsuh: ['BSUH 2023 (vasopressin)', 'https://www.bsuh.nhs.uk/library/wp-content/uploads/sites/8/2023/10/Vasopressin-in-Septic-Shock-ICU-2023.pdf'],
+  sed:  ['An thần giảm đau 2024', 'https://www.surgicalcriticalcare.net/Guidelines/Analgosedation%202024.pdf'],
+  hep:  ['WA Health (heparin)', 'https://www.health.wa.gov.au/~/media/Files/Corporate/general-documents/Quality/PDF/Anticoagulation/WA-Heparin-infusion.pdf'],
+  dka:  ['CCJM 2024 (DKA)', 'https://www.ccjm.org/content/92/3/152'],
+  emj:  ['EMJ 2014 (furosemid)', 'https://emj.bmj.com/content/31/9/706.full']
+};
+
+const DRUGS = [
+  { id: 'noradrenalin', name: 'Noradrenalin', group: 'Vận mạch & tim mạch', amt: 4, aUnit: 'mg', vol: 50, dUnit: 'µg', perKg: true, per: 'phút',
+    ref: [0.1, 2], smax: 3, step: 0.01, def: 0.1,
+    start: '8–12 µg/phút (xấp xỉ 0.1–0.2 {u} ở người 60–70 kg)', maint: '0.1–2 {u}', max: 'Không có trần cứng. Khoảng dùng trong thử nghiệm lên đến 3 {u}.',
+    src: [S.gr, S.emp1] },
+  { id: 'adrenalin', name: 'Adrenalin', group: 'Vận mạch & tim mạch', amt: 5, aUnit: 'mg', vol: 50, dUnit: 'µg', perKg: true, per: 'phút',
+    ref: [0.05, 0.5], smax: 1, step: 0.01, def: 0.05,
+    start: '1 µg/phút (dải 1–10 µg/phút)', maint: '0.05–0.5 {u}', max: 'Đến 20 µg/phút ở suy tim nặng (người 70 kg).',
+    src: [S.gr, S.emp1] },
+  { id: 'dopamin', name: 'Dopamin', group: 'Vận mạch & tim mạch', amt: 200, aUnit: 'mg', vol: 50, dUnit: 'µg', perKg: true, per: 'phút',
+    ref: [2, 20], smax: 30, step: 0.5, def: 5,
+    start: '2–5 {u}', maint: '5–20 {u}. Trên 5 là liều cao.', max: '30 {u} (Empendium). GlobalRPH ghi 50 {u}.',
+    src: [S.gr, S.emp1], warn: 'Giới hạn trên 20 {u} là kiến thức tổng quát, các nguồn trên chỉ nêu mức tối đa.' },
+  { id: 'dobutamin', name: 'Dobutamin', group: 'Vận mạch & tim mạch', amt: 250, aUnit: 'mg', vol: 50, dUnit: 'µg', perKg: true, per: 'phút',
+    ref: [2, 20], smax: 30, step: 0.5, def: 2.5,
+    start: '2–5 {u}', maint: '2–20 {u}', max: '40 {u} (GlobalRPH).',
+    src: [S.gr, S.emp1] },
+  { id: 'vasopressin', name: 'Vasopressin', group: 'Vận mạch & tim mạch', amt: 20, aUnit: 'UI', vol: 50, dUnit: 'UI', perKg: false, per: 'phút',
+    ref: [0.01, 0.04], smax: 0.1, step: 0.005, def: 0.03,
+    start: 'Đến 0.03 {u}', maint: '0.01–0.04 {u}', max: '0.04 {u}. Liều cao hơn chỉ dùng cứu vãn và cần hội chẩn.',
+    note: 'Liều cố định, không tính theo cân nặng.',
+    src: [S.bsuh, S.gr] },
+  { id: 'nitroglycerin', name: 'Nitroglycerin', group: 'Vận mạch & tim mạch', amt: 25, aUnit: 'mg', vol: 50, dUnit: 'µg', perKg: false, per: 'phút',
+    ref: [5, 100], smax: 300, step: 5, def: 5,
+    start: '5 {u}', maint: '5–100 {u}', max: 'Có thể tăng đến 200 {u}.',
+    src: [S.emp2, S.wkHt] },
+  { id: 'nicardipin', name: 'Nicardipin', group: 'Vận mạch & tim mạch', amt: 25, aUnit: 'mg', vol: 50, dUnit: 'mg', perKg: false, per: 'giờ',
+    ref: [3, 15], smax: 20, step: 0.5, def: 5,
+    start: '5 {u}', maint: '5–15 {u}. Tăng 2.5 mg/giờ mỗi 5–30 phút đến khi đạt huyết áp đích, sau đó giảm còn 3 {u}.', max: '15 {u}',
+    note: 'Tính theo mg/giờ (liều cố định) như các nguồn tham khảo, không theo µg/kg/phút.',
+    src: [S.emp2, S.wkHt] },
+  { id: 'amiodaron', name: 'Amiodaron', group: 'Vận mạch & tim mạch', amt: 450, aUnit: 'mg', vol: 50, dUnit: 'mg', perKg: false, per: 'phút',
+    ref: [0.5, 1], smax: 2, step: 0.05, def: 1,
+    load: '150 mg trong 10 phút (15 mg/phút). Rung thất hoặc nhanh thất vô mạch: 300 mg bolus.',
+    start: '1 {u} trong 6 giờ đầu (360 mg)', maint: '0.5 {u} trong 18 giờ tiếp theo (540 mg)',
+    src: [S.wkAm] },
+  { id: 'midazolam', name: 'Midazolam', group: 'An thần & giảm đau', amt: 50, aUnit: 'mg', vol: 50, dUnit: 'mg', perKg: false, per: 'giờ',
+    ref: [1, 15], smax: 20, step: 0.5, def: 1,
+    load: '2–6 mg', start: '1 {u}', maint: 'Đến 15 {u}, chuẩn độ theo mức an thần',
+    note: 'Tính theo mg/giờ (liều cố định) như nguồn tham khảo.',
+    src: [S.sed] },
+  { id: 'fentanyl', name: 'Fentanyl', group: 'An thần & giảm đau', amt: 500, aUnit: 'µg', vol: 50, dUnit: 'µg', perKg: false, per: 'giờ',
+    ref: [5, 250], smax: 500, step: 5, def: 25,
+    start: 'Chuẩn độ theo điểm đau (CPOT dưới 2)', maint: 'Đến 250 {u}', max: 'Liều cao đến 500 {u}.',
+    note: 'Tính theo µg/giờ (liều cố định) như nguồn tham khảo.',
+    src: [S.sed], warn: 'Mức mặc định 25 {u} do trang chọn, nguồn không nêu tốc độ khởi đầu.' },
+  { id: 'morphin', name: 'Morphin', group: 'An thần & giảm đau', amt: 50, aUnit: 'mg', vol: 50, dUnit: 'mg', perKg: false, per: 'giờ',
+    ref: [1, 15], smax: 20, step: 0.5, def: 2,
+    load: '2 mg', start: 'Chuẩn độ sau liều nạp', maint: '1–15 {u}',
+    src: [S.sed], warn: 'Mức mặc định 2 {u} do trang chọn, nguồn không nêu tốc độ khởi đầu.' },
+  { id: 'propofol', name: 'Propofol', group: 'An thần & giảm đau', amt: 500, aUnit: 'mg', vol: 50, dUnit: 'mg', perKg: true, per: 'giờ',
+    ref: [0.6, 3], smax: 6, step: 0.1, def: 0.6,
+    load: 'Không bolus', start: '0.6 {u} (= 10 µg/kg/phút)', maint: 'Đến 3 {u} (= 50 µg/kg/phút)',
+    note: 'Pha nguyên chất 1% (10 mg/mL).',
+    src: [S.sed] },
+  { id: 'heparin', name: 'Heparin', group: 'Chống đông & nội tiết', amt: 25000, aUnit: 'UI', vol: 50, dUnit: 'UI', perKg: true, per: 'giờ',
+    ref: [12, 18], smax: 40, step: 1, def: 18,
+    load: 'VTE: 80 UI/kg (tối đa 7200 UI). ACS: 60 UI/kg (tối đa 4000 UI).',
+    start: 'VTE: 18 {u}. ACS: 12 {u}.', maint: 'Chỉnh theo xét nghiệm đông máu (aPTT hoặc anti-Xa) theo phác đồ của khoa.',
+    src: [S.hep] },
+  { id: 'insulin', name: 'Insulin', group: 'Chống đông & nội tiết', amt: 50, aUnit: 'UI', vol: 50, dUnit: 'UI', perKg: true, per: 'giờ',
+    ref: [0.05, 0.1], smax: 0.3, step: 0.01, def: 0.1,
+    start: 'DKA nặng: 0.1 {u}, tốc độ cố định', maint: 'Chỉnh theo đường huyết theo phác đồ của khoa.',
+    note: 'Insulin thường (regular), 1 UI/mL.',
+    src: [S.dka], warn: 'Chỉ mức 0.1 {u} (DKA) có nguồn. Khoảng 0.05–0.1 là tham khảo của trang.' },
+  { id: 'furosemid', name: 'Furosemid', group: 'Khác', amt: 100, aUnit: 'mg', vol: 50, dUnit: 'mg', perKg: false, per: 'giờ',
+    ref: [5, 40], smax: 60, step: 1, def: 10,
+    start: '10 {u} (nhánh truyền liên tục của một nghiên cứu)', maint: '5–40 {u}',
+    src: [S.emj], warn: 'Nguồn tra được chỉ nêu 10 {u}. Khoảng 5–40 {u} là kiến thức tổng quát, cần theo phác đồ của khoa.' }
+];
+
+function mult(d) {
+  if (d.aUnit === 'mg' && d.dUnit === 'µg') return 1000;
+  if (d.aUnit === 'µg' && d.dUnit === 'mg') return 0.001;
+  return 1;
+}
+
+function calc(d, s, kg) {
+  const A = +s.amt, V = +s.vol, D = +s.dose, W = d.perKg ? +kg : 1;
+  if (![A, V, D, W].every(x => Number.isFinite(x) && x > 0)) return null;
+  const concDose = A * mult(d) / V;               // đơn vị liều trong 1 mL
+  const perHour = D * W * (d.per === 'phút' ? 60 : 1);
+  const rate = perHour / concDose;                 // mL/h
+  return { concDose, perMin: perHour / 60, perHour, perDay: perHour * 24, rate, hoursToEmpty: V / rate };
+}
+</script>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const state = { weight: 50, drug: 'dobutamin', per: {} };
+  const num = v => { const n = parseFloat(String(v).trim().replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+  const fmt = v => {
+    if (!Number.isFinite(v)) return '—';
+    const a = Math.abs(v);
+    const dec = a >= 1000 ? 0 : a >= 100 ? 1 : a >= 1 ? 2 : 3;
+    return String(Number(v.toFixed(dec)));
+  };
+  const fmtAmount = (v, u) => (u === 'µg' && v >= 1000) ? fmt(v / 1000) + ' mg' : fmt(v) + ' ' + u;
+  const fmtRate = r => (r >= 100 ? r.toFixed(1) : r.toFixed(2));
+  const fmtDuration = h => {
+    if (!Number.isFinite(h)) return '—';
+    if (h < 1) return Math.max(1, Math.round(h * 60)) + ' phút';
+    let hrs = Math.floor(h), mins = Math.round((h - hrs) * 60);
+    if (mins === 60) { hrs += 1; mins = 0; }
+    return mins ? hrs + ' giờ ' + mins + ' phút' : hrs + ' giờ';
+  };
+  const unitStr = d => d.dUnit + (d.perKg ? '/kg' : '') + '/' + d.per;
+  const cur = () => DRUGS.find(d => d.id === state.drug);
+  const st = d => state.per[d.id] || (state.per[d.id] = { amt: d.amt, vol: d.vol, dose: d.def });
+  const setP = el => {
+    const p = (el.value - el.min) / (el.max - el.min) * 100;
+    el.style.setProperty('--p', Math.min(100, Math.max(0, p)) + '%');
+  };
+
+  // Danh sách thuốc theo nhóm
+  const sel = $('drug');
+  const groups = [];
+  DRUGS.forEach(d => { if (!groups.includes(d.group)) groups.push(d.group); });
+  groups.forEach(g => {
+    const og = document.createElement('optgroup');
+    og.label = g;
+    DRUGS.filter(d => d.group === g).forEach(d => {
+      const o = document.createElement('option');
+      o.value = d.id; o.textContent = d.name;
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  });
+  sel.value = state.drug;
+
+  function setDose(v) {
+    st(cur()).dose = v;
+    $('dose').value = fmt(v);
+    $('doseRange').value = v;
+    update();
+  }
+
+  function renderStd(d) {
+    const u = unitStr(d), rep = t => t.replace(/\{u\}/g, u);
+    $('stdName').textContent = '· ' + d.name;
+    const dl = $('std');
+    dl.textContent = '';
+    [['Liều nạp', d.load], ['Khởi đầu', d.start], ['Duy trì', d.maint], ['Giới hạn', d.max]].forEach(([k, v]) => {
+      if (!v) return;
+      const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.textContent = k; dd.textContent = rep(v);
+      row.append(dt, dd); dl.appendChild(row);
+    });
+    const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = 'Nguồn';
+    dd.className = 'srcs';
+    d.src.forEach(([t, url]) => {
+      const a = document.createElement('a');
+      a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = t;
+      dd.appendChild(a);
+    });
+    row.append(dt, dd); dl.appendChild(row);
+    $('warnLine').hidden = !d.warn;
+    $('warnLine').textContent = d.warn ? 'Chưa có nguồn: ' + rep(d.warn) : '';
+  }
+
+  function renderQuick(d) {
+    const box = $('quick');
+    box.textContent = '';
+    [['Khởi đầu', d.def], ['Duy trì thấp', d.ref[0]], ['Duy trì cao', d.ref[1]]].forEach(([label, v]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.append(label + ' ');
+      const n = document.createElement('b');
+      n.textContent = fmt(v);
+      b.appendChild(n);
+      b.addEventListener('click', () => setDose(v));
+      box.appendChild(b);
+    });
+  }
+
+  function renderDrug() {
+    const d = cur(), s = st(d);
+    $('amtUnit').textContent = d.aUnit;
+    $('amt').value = fmt(s.amt);
+    $('vol').value = fmt(s.vol);
+    $('doseUnit').textContent = unitStr(d);
+    $('dose').value = fmt(s.dose);
+    const r = $('doseRange');
+    r.min = d.step; r.max = d.smax; r.step = d.step; r.value = s.dose;
+    r.setAttribute('aria-label', 'Liều ' + d.name + ', kéo để chỉnh');
+    $('note').hidden = !d.note;
+    $('note').textContent = d.note || '';
+    $('wNote').hidden = d.perKg;
+    $('wtSec').classList.toggle('unused', !d.perKg);
+    $('refText').textContent = 'Khoảng duy trì: ' + fmt(d.ref[0]) + '–' + fmt(d.ref[1]) + ' ' + unitStr(d);
+    const span = d.smax - d.step;
+    const left = Math.max(0, (d.ref[0] - d.step) / span * 100);
+    const right = Math.min(100, (d.ref[1] - d.step) / span * 100);
+    $('refSpan').style.left = left + '%';
+    $('refSpan').style.width = Math.max(0, right - left) + '%';
+    renderStd(d);
+    renderQuick(d);
+  }
+
+  function update() {
+    const d = cur(), s = st(d), kg = state.weight;
+    setP($('doseRange')); setP($('weightRange'));
+    const r = calc(d, s, kg);
+    $('concText').textContent = (Number.isFinite(s.amt) && Number.isFinite(s.vol) && s.vol > 0)
+      ? fmt(s.amt / s.vol) + ' ' + d.aUnit + '/mL' + (mult(d) !== 1 ? ' = ' + fmt(s.amt * mult(d) / s.vol) + ' ' + d.dUnit + '/mL' : '')
+      : '';
+    if (!r) {
+      $('rate').textContent = '—';
+      $('pill').hidden = true;
+      $('alert').hidden = true;
+      $('sum').textContent = 'Nhập đủ cân nặng, liều và nồng độ để tính.';
+      ['dConc', 'dMin', 'dHour', 'dDay', 'dEmpty'].forEach(id => { $(id).textContent = '—'; });
+      return;
+    }
+    $('rate').textContent = fmtRate(r.rate);
+    $('dConc').textContent = $('concText').textContent;
+    $('dMin').textContent = fmtAmount(r.perMin, d.dUnit);
+    $('dHour').textContent = fmtAmount(r.perHour, d.dUnit);
+    $('dDay').textContent = fmtAmount(r.perDay, d.dUnit);
+    $('dEmpty').textContent = fmtDuration(r.hoursToEmpty);
+
+    const eps = 1e-9, pill = $('pill');
+    pill.hidden = false;
+    if (s.dose < d.ref[0] - eps) { pill.dataset.state = 'low'; pill.textContent = 'Thấp hơn khoảng duy trì'; }
+    else if (s.dose > d.ref[1] + eps) { pill.dataset.state = 'warn'; pill.textContent = 'Cao hơn khoảng duy trì'; }
+    else { pill.dataset.state = 'ok'; pill.textContent = 'Trong khoảng duy trì'; }
+
+    $('sum').textContent = (d.perKg ? fmt(kg) + ' kg · ' : '') + fmt(s.dose) + ' ' + unitStr(d) + ' · ' + fmt(s.amt) + ' ' + d.aUnit + '/' + fmt(s.vol) + ' mL';
+    const al = $('alert');
+    if (r.rate > 100) { al.hidden = false; al.textContent = 'Trên 100 mL/h: kiểm tra lại nồng độ pha hoặc đơn vị liều.'; }
+    else if (r.rate < 0.1) { al.hidden = false; al.textContent = 'Dưới 0.1 mL/h: nhiều bơm tiêm không chỉnh được mức này, cân nhắc pha loãng hơn.'; }
+    else { al.hidden = true; }
+  }
+
+  function setWeight(v) {
+    v = Math.min(300, Math.max(1, v));
+    state.weight = v;
+    $('weight').value = fmt(v);
+    $('weightRange').value = v;
+    update();
+  }
+
+  sel.addEventListener('change', e => { state.drug = e.target.value; renderDrug(); update(); });
+  $('amt').addEventListener('input', () => { st(cur()).amt = num($('amt').value); update(); });
+  $('vol').addEventListener('input', () => { st(cur()).vol = num($('vol').value); update(); });
+  $('reset').addEventListener('click', () => {
+    const d = cur(), s = st(d);
+    s.amt = d.amt; s.vol = d.vol;
+    $('amt').value = fmt(s.amt); $('vol').value = fmt(s.vol);
+    update();
+  });
+
+  $('weight').addEventListener('input', () => {
+    const v = num($('weight').value);
+    state.weight = v;
+    if (Number.isFinite(v)) $('weightRange').value = v;
+    update();
+  });
+  $('weightRange').addEventListener('input', () => {
+    state.weight = +$('weightRange').value;
+    $('weight').value = fmt(state.weight);
+    update();
+  });
+  $('wMinus').addEventListener('click', () => setWeight((Number.isFinite(state.weight) ? state.weight : 50) - 0.5));
+  $('wPlus').addEventListener('click', () => setWeight((Number.isFinite(state.weight) ? state.weight : 50) + 0.5));
+
+  $('dose').addEventListener('input', () => {
+    const v = num($('dose').value);
+    st(cur()).dose = v;
+    if (Number.isFinite(v)) $('doseRange').value = v;
+    update();
+  });
+  $('doseRange').addEventListener('input', () => {
+    const v = +$('doseRange').value;
+    st(cur()).dose = v;
+    $('dose').value = fmt(v);
+    update();
+  });
+
+  $('weight').value = fmt(state.weight);
+  $('weightRange').value = state.weight;
+  renderDrug();
+  update();
+})();
+</script>
+
+</html>
