@@ -1,0 +1,17 @@
+{
+  "name": "Máy tính bơm tiêm điện",
+  "short_name": "Bơm tiêm",
+  "description": "Tính tốc độ bơm tiêm điện cho thuốc truyền tĩnh mạch",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F1F5F5",
+  "theme_color": "#0E6B73",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
