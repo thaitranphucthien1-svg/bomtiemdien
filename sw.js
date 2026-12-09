@@ -1,5 +1,5 @@
 // Ưu tiên tải bản mới từ mạng; mất mạng thì dùng bản đã lưu.
-const V = 'bomtiem-v1';
+const V = 'bomtiem-v2';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -19,7 +19,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (u.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then(r => {
         const copy = r.clone();
         caches.open(V).then(c => c.put(e.request, copy));
